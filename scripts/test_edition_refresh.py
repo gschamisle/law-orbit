@@ -275,8 +275,25 @@ class EditionRefreshTests(unittest.TestCase):
         row = self.rows(catalog, INCOMING, 'forward')[0]
         self.assertEqual(row['evidence_id'], before['evidence_id'])
         self.assertEqual(row['raw'], before['raw'])
-        self.assertEqual(row['target_provision_status'], 'not-found-in-collected-edition')
+        self.assertEqual(row['target_provision_status'], 'missing-from-collected-body')
         self.assertEqual(row['target_effective'], '20261026')
+
+    def test_removed_item_keeps_literal_citation_and_reports_missing_child(self):
+        from scripts.build_edition_refresh_site import mapped_row
+
+        target = dict(effective='20261026', source_url='https://www.law.go.kr/current',
+                      articles=[dict(jo='8', title='합성 표제', blocks=[{'ref': '제8조제1항'}])])
+        row = dict(direction='forward', source_law=INCOMING, target_law=SOURCE,
+                   neighbor_law=SOURCE, neighbor_ref='제8조', target_kind='article',
+                   target_ref='제8조', target_ref_recorded='제8조제17호',
+                   raw='법 제8조제17호', target_provision_status='collected')
+        result = mapped_row(row, {}, {SOURCE: target}, {})
+        self.assertEqual(result['target_provision_status'], 'missing-from-collected-body')
+        self.assertEqual(result['target_ref_recorded'], '제8조제17호')
+        self.assertEqual(result['raw'], row['raw'])
+        self.assertEqual(result['neighbor_ref'], '제8조')
+        self.assertIn('제8조제17호', result['target_reference_note'])
+        self.assertEqual(row['target_provision_status'], 'collected')
 
     def test_title_only_update_preserves_body_and_annex_evidence(self):
         old_entry, old_body, old_details = public_document(self.base, OLD_TARGET)

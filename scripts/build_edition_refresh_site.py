@@ -12,6 +12,7 @@ from datetime import datetime, timezone
 import hashlib
 import json
 from pathlib import Path
+import re
 from urllib.parse import urlparse, parse_qs
 
 from core.citation_scope import Provision
@@ -32,6 +33,8 @@ def load_details(storage, entry, document):
 
 def provider(entry):
     url=entry.get('url','').lower()
+    if urlparse(url).hostname in ('www.bok.or.kr', 'bok.or.kr'):
+        return 'bok'
     return 'ordin' if 'ordin' in url or '자치법규' in url else 'admrul' if 'admrul' in url or '행정규칙' in url else 'eflaw'
 
 
@@ -46,6 +49,10 @@ def source_document(entry, document, domain, nodes):
            managing_authority=entry.get('authority',''),kind=entry.get('kind',''),articles=articles,
            sectors=entry.get('sectors',[]),annexes=deepcopy(document.get('annexes',[])))
     if document.get('unstructured_text'): d['raw_body_blocks']=[document['unstructured_text']]
+    if domain=='forex':
+        from core.forex_collection import index_forex_rule
+        parsed=index_forex_rule({**d,'raw_body_blocks':['\n'.join(a['text'] for a in articles)]})
+        d.update(aliases=parsed.get('aliases',{}),alias_evidence=parsed.get('alias_evidence',[]))
     return d
 
 
@@ -64,9 +71,16 @@ def prepare_fresh(fresh, old_source, domain):
         d=(src['laws']+src['administrative_rules'])[0]
     elif domain=='ftc':
         from core.ftc_collection import prepare_source
-        src=prepare_source(dict(domain=domain,laws=[d] if d['provider']!='admrul' else [],
-                                administrative_rules=[d] if d['provider']=='admrul' else []))
-        d=(src['laws']+src['administrative_rules'])[0]
+        # This existing family transferred from the FTC to the SMEs ministry.
+        # Keep it navigable in its collected field after validating the pinned
+        # official identity and new authority in the collection step.
+        transferred=(d['provider']=='eflaw' and
+                     d['name'] in ('소비자생활협동조합법','소비자생활협동조합법 시행령','소비자생활협동조합법 시행규칙') and
+                     d['name']==old_source['name'] and d['managing_authority']=='중소벤처기업부')
+        if not transferred:
+            src=prepare_source(dict(domain=domain,laws=[d] if d['provider']!='admrul' else [],
+                                    administrative_rules=[d] if d['provider']=='admrul' else []))
+            d=(src['laws']+src['administrative_rules'])[0]
     elif domain=='local_tax':
         from core.local_tax_graph import prepare_document
         d=prepare_document(d)
@@ -103,11 +117,29 @@ def mapped_row(row, renames, changed_targets, ids):
     if target:
         result['target_effective']=target['effective'];result['target_url']=target['source_url']
         if result.get('target_kind')=='article':
-            try: jo=_target(result.get('target_ref_recorded') or result['target_ref'],allow_hyphen=True).jo
-            except ValueError: jo=''
-            if jo and jo not in {a['jo'] for a in target['articles']}:
-                result['target_provision_status']='not-found-in-collected-edition'
-                result['target_reference_note']='인용된 조문 번호를 갱신한 수집 판본에서 찾지 못했습니다. 삭제·이동 여부를 공식 원문에서 확인하세요.'
+            try: provision=_target(result.get('target_ref_recorded') or result['target_ref'],allow_hyphen=True)
+            except ValueError: provision=None
+            if provision and not result.get('historical_edition_qualifier'):
+                article=next((a for a in target['articles'] if str(a['jo'])==provision.jo),None)
+                if article is None or (any(provision.path[1:]) and
+                        not any(block['ref']==provision.label for block in article.get('blocks',[]))):
+                    result['target_provision_status']='missing-from-collected-body'
+                    result['target_reference_note']=f'인용 원문은 {provision.label}를 가리킵니다. 새 수집 판본에서 이 번호를 찾지 못했습니다.'
+                elif article.get('deleted'):
+                    result['target_provision_status']='deleted'
+                elif result.get('target_provision_status')=='renumbered-reference-review' and not any(provision.path[1:]):
+                    # A citation that explicitly names the extant article's
+                    # subject has independent evidence of its current address.
+                    title=article.get('title','')
+                    context=re.sub(r'\s+','',result.get('context',''))
+                    label=re.sub(r'의?설치$','',re.sub(r'\s+','',title))
+                    if len(label)>=4 and re.search(re.escape(provision.label)+r'(?:에따른|에따라|의|에서정한)'+re.escape(label),context):
+                        result['target_provision_status']='collected'
+                        result.pop('target_movement_candidates',None)
+                        result.pop('target_reference_note',None)
+                elif result.get('target_provision_status') in ('not-found-in-collected-edition','missing-from-collected-body','deleted'):
+                    result['target_provision_status']='collected'
+                    result.pop('target_reference_note',None)
     for side in ('source','target','neighbor'):
         name=result.get(side+'_law')
         if name in ids: result[side+'_id']=ids[name]
@@ -252,10 +284,11 @@ def refresh_catalog(storage, catalog, domain, replacements, writer, as_of, conte
             if edge['source_law'] in limited and edge['target_law'] in core:limited[edge['source_law']].add(edge['source_jo'])
         for key in ('edges','external_references','context_evidence'):
             graph[key]=[e for e in graph.get(key,[]) if e['source_law'] not in limited or e['source_jo'] in limited[e['source_law']]]
+    corpus_by_name={d['name']:d for d in corpus}
     for edge in graph['edges']+graph['external_references']:
-        d=next(d for d in corpus if d['name']==edge['source_law'])
+        d=corpus_by_name[edge['source_law']]
         edge['source_url']=d['source_url']
-        target=next((d for d in corpus if d['name']==edge['target_law']),None)
+        target=corpus_by_name.get(edge['target_law'])
         if target:edge['target_url']=target['source_url']
     # Old incoming references remain evidence of the unchanged source. Re-index
     # them over new target articles, including branch articles inside ranges.
@@ -305,6 +338,9 @@ def refresh_catalog(storage, catalog, domain, replacements, writer, as_of, conte
         changed=bool(replacement and replacement['change_kind']=='edition')
         if replacement:
             new_e.update(name=src['name'],effective=src['effective'],url=src['source_url'])
+            if changed:
+                new_e.update(authority=src.get('managing_authority') or e.get('authority',''),
+                             kind=src.get('kind') or e.get('kind',''))
             if src['name']!=e['name']:
                 new_e['label']=src.get('display_name') or src['name']
                 new_e['former_names']=list(dict.fromkeys(e.get('former_names',[])+[e['name']]))
@@ -320,6 +356,10 @@ def refresh_catalog(storage, catalog, domain, replacements, writer, as_of, conte
             doc['annexes']=[dict(ref=a['ref'],title=a.get('title',''),effective=a.get('effective',''),urls=a.get('urls',[]),status='not-analyzed',connections=[],issues=[]) for a in src.get('annexes',[])]
             for key in ('pdf_analysis','pdf_url','text_analysis','text_connections','text_issues','internal_links','analysis_error','source_notes'):
                 doc.pop(key,None);new_e.pop(key,None)
+            if src.get('provider')=='bok':
+                for key in ('pdf_url','source_notes','unparsed_provisions'):
+                    if src.get(key):
+                        new_e[key]=deepcopy(src[key])
             if src['name'] in text_result['documents']:
                 text_document=text_result['documents'][src['name']]
                 doc.update({k:deepcopy(text_document[k]) for k in ('text_connections','text_issues')})
@@ -332,7 +372,7 @@ def refresh_catalog(storage, catalog, domain, replacements, writer, as_of, conte
         for a in doc['articles']:
             jo=a['jo'];prior=details[ident].get(jo,{})
             parsed=fresh_index.focus(src['name'],a['label'])
-            newrows=[tidy(r,ids,fresh_index.hyphen) for r in parsed['rows']]
+            newrows=[mapped_row(tidy(r,ids,fresh_index.hyphen),{},changed_targets,ids) for r in parsed['rows']]
             if changed:
                 inc=incoming_index.focus(src['name'],a['label'])
                 # Keep already reviewed incoming evidence at surviving numbers,
@@ -374,6 +414,18 @@ def refresh_catalog(storage, catalog, domain, replacements, writer, as_of, conte
     value['edition_updates']=dict(checked_at=as_of,documents=report,
         note='표시된 법령의 판본·명칭을 개별 갱신했습니다. 다른 법령과 별표 본문은 기존 수집 자료를 유지합니다.')
     value['built_at']=as_of
+    if domain=='constitution' and value.get('workbench',{}).get('constitution_guide'):
+        for row in value['workbench']['constitution_guide']:
+            for side in ('constitution','related'):
+                endpoint=row[side]
+                entry=next(e for e in result if e['id']==endpoint['law_id'])
+                article=next(a for a in published_documents[entry['id']]['articles'] if a['jo']==endpoint['jo'])
+                endpoint.update(url=entry['url'],law=entry['name'],text=article['text'],
+                                effective=article.get('effective') or entry['effective'],
+                                sha256=hashlib.sha256(article['text'].encode()).hexdigest())
+    if domain=='public_institutions' and value.get('workbench',{}).get('public_scope'):
+        from scripts.edition_refresh_public_scope import refresh_public_scope
+        value=refresh_public_scope(value,Storage(writer.dest,{}),load_details,as_of)
     return value,report,context_reverse
 
 
@@ -455,37 +507,14 @@ def build(base,sources_path,destination,validate_site=True):
     for domain in manifest['domains']:
         name=domain['id'];catalog=storage.read(domain['catalog']);rows=[r for r in plan['rows'] if name in r['finding']['domains']]
         if not rows:continue
-        central_docs={e['id']:storage.read(e['file']) for e in catalog['laws']} if name=='local_tax' else {}
-        direct=[r for r in rows if any(matches(e,r) for e in catalog['laws'])]
-        if direct:
-            catalog,report,_=refresh_catalog(storage,catalog,name,direct,writer,as_of,reviewed_corrections=plan.get('reviewed_citation_corrections',[]))
-            applied.extend({**r,'domain':name,'region':''} for r in report)
+        corrections=plan.get('reviewed_citation_corrections',[])
         if name=='local_tax':
-            if direct:raise ValueError('Central local-tax edition refresh needs a full jurisdiction review')
-            national={};removed_ids=set();regional_reports=[];regional_names={};regional_ids={}
-            for region in catalog['regions']:
-                if not region.get('catalog'):continue
-                local=storage.read(region['catalog']);found=[r for r in rows if any(matches(e,r) for e in local['laws'])]
-                if not found:continue
-                local,report,reverse=refresh_catalog(storage,local,name,found,writer,as_of,
-                                                     context_entries=catalog['laws'],context_documents=central_docs)
-                removed_ids.update(r['id'] for r in report if r['kind']=='edition')
-                regional_reports.extend(report)
-                regional_names.update({r['old_name']:r['name'] for r in report if r['old_name']!=r['name']})
-                regional_ids.update({r['name']:r['id'] for r in report})
-                for ident,details in reverse.items():
-                    for jo,items in details.items():national.setdefault((ident,jo),[]).extend({**r,'national':True,'region':region['id']} for r in items)
-                region['catalog']=writer.data(local)
-                applied.extend({**r,'domain':name,'region':region['id']} for r in report)
-            # Nationwide incoming index lives in central document shards.
-            central=[]
-            for e in catalog['laws']:
-                doc=central_docs[e['id']];details=load_details(storage,e,doc)
-                for jo,detail in details.items():
-                    detail['rows']=[mapped_row(r,regional_names,{},regional_ids) for r in detail.get('rows',[]) if not (r.get('national') and r.get('source_id') in removed_ids)]+national.get((e['id'],jo),[])
-                central.append(store_document(writer,e,doc,details))
-            catalog['laws']=central;catalog['built_at']=as_of
-            catalog['edition_updates']=dict(checked_at=as_of,documents=regional_reports,note='표시된 지역별 판본·명칭만 갱신했습니다. 전국의 모든 조례를 최신 판본으로 교체한 것은 아닙니다.')
+            from scripts.edition_refresh_local_tax import refresh_local_tax
+            catalog,report=refresh_local_tax(storage,catalog,rows,writer,as_of,corrections)
+            applied.extend(report)
+        else:
+            catalog,report,_=refresh_catalog(storage,catalog,name,rows,writer,as_of,reviewed_corrections=corrections)
+            applied.extend({**r,'domain':name,'region':''} for r in report)
         domain['catalog']=writer.data(catalog);domain['built_at']=as_of;changed_domains.add(name)
         print('Refreshed',name,flush=True)
     # Revise resolved notices in the refreshed catalog, then append new notices.
@@ -511,8 +540,10 @@ def build(base,sources_path,destination,validate_site=True):
         oldids=set(old.get('delegation_review',{}).get('baselines',{}))
         skip=[e['id'] for e in cat['laws'] if eligible(e) and e['id'] not in oldids and not any(r['id']==e['id'] for r in applied)]
         attach_catalog(writer,d['id'],cat,previous_site=base,skip_ids=skip);d['catalog']=writer.data(cat)
-    manifest['edition_refresh']=dict(checked_at=as_of,scope='reviewed-new-weekly-findings-only',documents=len(plan['rows']),
-        note='이번 주 새로 확인하고 검증한 판본·명칭만 반영했습니다. 이전 미반영 목록·예정판본·출처 간 불일치 사항은 남아 있습니다.')
+    full_scope=plan.get('scope')=='all-collected-documents'
+    manifest['edition_refresh']=dict(checked_at=as_of,scope=plan.get('scope','reviewed-new-weekly-findings-only'),documents=len(plan['rows']),
+        note=('공개 수집 목록에서 공식 본문과 판본을 대조한 변경을 반영했습니다. 폐지·확인 보류 자료는 이전 판본을 표시합니다.'
+              if full_scope else '이번 주 새로 확인하고 검증한 판본·명칭만 반영했습니다. 이전 미반영 목록·예정판본·출처 간 불일치 사항은 남아 있습니다.'))
     manifest.pop('version',None);manifest['version']=hashlib.sha256(json.dumps(manifest,sort_keys=True).encode()).hexdigest()[:20]
     (stage/'manifest.json').write_text(json.dumps(manifest,ensure_ascii=False,separators=(',',':')),encoding='utf-8')
     reachable=materialize_reachable(base,stage,manifest)

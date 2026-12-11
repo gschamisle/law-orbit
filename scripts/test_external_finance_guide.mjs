@@ -47,6 +47,12 @@ test('export topics do not misclassify KIC as trade credit or imply a mandatory 
   assert.equal(guide.layout, 'topics');
   assert.deepEqual(guide.nodes.map((n) => n.id), ['credit', 'investment', 'insurance', 'edcf']);
   assert.equal(guide.nodes.some((n) => n.references.some((r) => r.law.includes('한국투자공사'))), false);
+  const exim = guide.nodes.flatMap((n) => n.references).filter((r) => r.law === '한국수출입은행법');
+  assert.equal(exim.length, 3);
+  for (const ref of exim) {
+    assert.equal(ref.sourceEffective, '20261130');
+    assert.equal(ref.sourceMst, '283351');
+  }
   const kic = EXTERNAL_FINANCE_GUIDES.kic;
   assert.equal(kic.layout, 'flow');
   assert.match(kic.diagramNote, /필수 절차/);
@@ -55,6 +61,8 @@ test('export topics do not misclassify KIC as trade credit or imply a mandatory 
 
 test('every reference carries a formal source edition and an exact textual anchor', () => {
   for (const guide of Object.values(EXTERNAL_FINANCE_GUIDES)) {
+    assert.match(guide.reviewedOn, /^\d{4}-\d{2}-\d{2}$/);
+    const reviewedDay = guide.reviewedOn.replaceAll('-', '');
     assert.equal(new Set(guide.nodes.map((n) => n.id)).size, guide.nodes.length);
     for (const node of guide.nodes) {
       assert.ok(node.checks.length && node.references.length);
@@ -62,7 +70,7 @@ test('every reference carries a formal source edition and an exact textual ancho
         assert.match(r.article, /^제\d+조(?:의\d+)?$/);
         assert.ok(r.title && r.quote && r.why);
         assert.match(r.sourceEffective, /^\d{8}$/);
-        assert.ok(r.sourceEffective <= '20261118');
+        assert.ok(r.sourceEffective <= reviewedDay);
         assert.match(r.sourceMst, /^\d+$/);
         const url = new URL(r.url);
         assert.equal(url.hostname, 'www.law.go.kr');

@@ -1,11 +1,11 @@
 // Editorial navigation. Cards and arrows are not extracted legal citation edges.
-// Source identifiers and excerpts were checked against official bodies on 2026-11-18.
+// Source identifiers and excerpts were checked against collected official bodies.
 const EXIM = '한국수출입은행법';
 const KIC = '한국투자공사법';
 const INSURANCE = '무역보험법';
 const EDCF = '대외경제협력기금법';
 const editions = {
-  [EXIM]: ['20260722', '285527'],
+  [EXIM]: ['20261130', '283351'],
   [`${EXIM} 시행령`]: ['20260624', '287055'],
   [KIC]: ['20260102', '276159'],
   [`${KIC} 시행령`]: ['20260102', '280917'],
@@ -21,9 +21,9 @@ function ref(law, article, title, why, quote) {
 export const EXTERNAL_FINANCE_GUIDES = {
   export: {
     id: 'export-finance-guide', layout: 'topics', eyebrow: 'EXPORT / WORK & RULES',
-    title: '수출·해외사업 금융', reviewedOn: '2026-11-18',
+    title: '수출·해외사업 금융', reviewedOn: '2026-12-11',
     scope: '대출·보증, 출자·투자, 무역보험, 개발협력기금을 업무별로 나누어 법률과 하위 규정을 함께 읽습니다. 개별 금융상품의 신청 자격·지원 한도·승인 여부는 기관의 별도 기준에서 확인해야 합니다.',
-    diagramNote: '네 항목은 지원 목적에 따른 출발점입니다. 차례로 거치는 절차가 아닙니다. 한국수출입은행법의 2026.11.30 시행 예정 개정은 아래 설명에 적용하지 않았습니다.',
+    diagramNote: '네 항목은 지원 목적에 따른 출발점입니다. 필요한 항목부터 살펴보세요. 한국수출입은행법은 2026년 11월 30일 시행본을 기준으로 연결합니다.',
     nodes: [
       {
         id: 'credit', tag: '대출 · 보증', title: '수출입 자금과 채무보증',

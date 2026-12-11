@@ -111,6 +111,7 @@
       "scripts/test_upload_security.py",
       "scripts/test_law_overview.mjs",
       "scripts/test_edition_refresh.py",
+    "scripts/test_edition_refresh_local_tax.py",
       "scripts/test_edition_refresh_bridges.py",
       "scripts/test_finance_guide.mjs",
       "scripts/test_external_finance_guide.mjs",

@@ -6,7 +6,7 @@ from scripts.validate_static_galaxies import validate
 
 RELEASE_PREFIX='https://github.com/gschamisle/law-orbit/releases/download/'
 
-def fetch(metadata,destination):
+def fetch(metadata,destination,*,check_shell=True):
     spec=json.loads(metadata.read_text(encoding='utf-8'))
     if not spec['url'].startswith(RELEASE_PREFIX):raise ValueError('Unexpected release host or repository')
     if destination.exists():raise ValueError('Destination must be new')
@@ -28,17 +28,21 @@ def fetch(metadata,destination):
             tar.extractall(destination,filter='data')
     result=validate(destination)
     # Fail rather than publish a stale shell after browser/template edits.
-    from scripts.build_static_galaxies import shell
-    with tempfile.TemporaryDirectory() as expected:
-        shell(Path(expected))
-        for file in Path(expected).rglob('*'):
-            if not file.is_file():continue
-            wanted=file.read_bytes();actual=(destination/file.relative_to(expected)).read_bytes()
-            if file.suffix!='.woff2':wanted=wanted.replace(b'\r\n',b'\n');actual=actual.replace(b'\r\n',b'\n')
-            if wanted!=actual:raise ValueError('Rebuild the release after web or renderer changes')
+    if check_shell:
+        from scripts.build_static_galaxies import shell
+        with tempfile.TemporaryDirectory() as expected:
+            shell(Path(expected))
+            for file in Path(expected).rglob('*'):
+                if not file.is_file():continue
+                wanted=file.read_bytes();actual=(destination/file.relative_to(expected)).read_bytes()
+                if file.suffix!='.woff2':wanted=wanted.replace(b'\r\n',b'\n');actual=actual.replace(b'\r\n',b'\n')
+                if wanted!=actual:raise ValueError('Rebuild the release after web or renderer changes')
     if result['version']!=spec['data_version']:raise ValueError('Unexpected data version')
     return result
 
 if __name__=='__main__':
-    p=argparse.ArgumentParser();p.add_argument('--metadata',type=Path,default=Path('static-web-release.json'));p.add_argument('--destination',type=Path,default=Path('_site'));a=p.parse_args()
+    p=argparse.ArgumentParser()
+    p.add_argument('--metadata',type=Path,default=Path('static-web-release.json'))
+    p.add_argument('--destination',type=Path,default=Path('_site'))
+    a=p.parse_args()
     print(json.dumps(fetch(a.metadata,a.destination),indent=2))
