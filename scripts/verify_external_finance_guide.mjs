@@ -84,7 +84,8 @@ for (const [kind, guide] of Object.entries(EXTERNAL_FINANCE_GUIDES)) {
       sourceEffective: ref.sourceEffective, title: ref.title, quote: ref.quote, status: result.status });
   }
 }
-const result = { status: 'passed', reviewedOn: '2026-11-18', source: options.site ? 'built-site' : 'official-collected-bodies',
+const reviewedOn = Object.fromEntries(Object.entries(EXTERNAL_FINANCE_GUIDES).map(([kind, guide]) => [kind, guide.reviewedOn]));
+const result = { status: 'passed', reviewedOn, source: options.site ? 'built-site' : 'official-collected-bodies',
   siteVersion: manifest?.version || null, references: evidence.length, evidence,
   limitation: 'Exact identity, edition, title and quote verification; not an applicability judgment or completeness guarantee.' };
 if (options.report) {

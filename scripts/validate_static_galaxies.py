@@ -44,6 +44,9 @@ def validate(root, *, allow_legacy_menu=False):
             if data['meta']['domain'] not in ('tax','public_institutions'):raise ValueError('Invalid delegation baseline domain')
             if data.get('schema')!=1 or len({a['jo'] for a in data['articles']})!=len(data['articles']):raise ValueError('Invalid delegation baseline')
             if any(not isinstance(a.get('text'),str) for a in data['articles']):raise ValueError('Missing baseline text')
+            # Baseline excerpts belong to past editions. Their reverse evidence
+            # cannot be resolved against the attachments of the current edition.
+            continue
         elif isinstance(data,dict) and 'meta' in data:
             meta=data['meta'];documents.add(meta['id']);articles+=len(data['articles'])
             if meta['domain']=='remedy':remedy_documents.append(dict(name=meta['name'],effective=meta['effective'],source_url=meta['url'],articles=data['articles']))

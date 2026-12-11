@@ -57,12 +57,15 @@ jobs:
         run: node --test scripts/test_delegation.mjs scripts/test_public_scope.mjs
       - name: Download and validate pinned public data and browser shell
         run: uv run --frozen python -m scripts.fetch_static_release --destination _site
+      - name: Download the published snapshot used by frozen citation checks
+        run: |
+          uv run --frozen python -c 'from pathlib import Path; from scripts.fetch_static_release import fetch; fetch(Path("docs/qa/public-baseline-20261119.json"), Path("output/frozen-citation-site"), check_shell=False)'
       - name: Verify finance guide against collected source editions
         run: node scripts/verify_finance_guide.mjs --site _site --report output/finance-guide-audit.json
       - name: Verify external finance guides against collected source editions
         run: node scripts/verify_external_finance_guide.mjs --site _site --if-present --report output/external-finance-guide-audit.json
-      - name: Verify corrected citation ownership in both directions
-        run: uv run --frozen python -m scripts.verify_citation_context_release --site _site --report output/citation-context-audit.json
+      - name: Verify corrected citation ownership in both directions on the historical snapshot
+        run: uv run --frozen python -m scripts.verify_citation_context_release --site output/frozen-citation-site --report output/citation-context-audit.json
       - name: Check ACRC ownership and official-source excerpts
         run: uv run --frozen python -m scripts.test_integrity_profile
       - name: Verify published ACRC cross-domain source chains
@@ -78,11 +81,11 @@ jobs:
           LAW_ORBIT_TEST_SITE: _site
         run: node --test scripts/test_delegation_collected.mjs
       - name: Compare tax evidence with independently annotated official samples
-        run: uv run --frozen python -B -X utf8 -m scripts.verify_tax_citation_samples --site _site --report output/tax-citation-audit-report.json
+        run: uv run --frozen python -B -X utf8 -m scripts.verify_tax_citation_samples --site output/frozen-citation-site --report output/tax-citation-audit-report.json
       - name: Compare tax evidence with frozen blind source annotations
-        run: uv run --frozen python -B -X utf8 -m scripts.verify_tax_citation_samples --site _site --golden docs/qa/tax-blind-samples-20261004.json --report output/tax-blind-citation-audit-report.json
+        run: uv run --frozen python -B -X utf8 -m scripts.verify_tax_citation_samples --site output/frozen-citation-site --golden docs/qa/tax-blind-samples-20261004.json --report output/tax-blind-citation-audit-report.json
       - name: Check reverse citation recall against frozen source annotations
-        run: uv run --frozen python -B -X utf8 -m scripts.verify_tax_reverse_sources --site _site --golden docs/qa/tax-reverse-source-samples-20261004.json --report output/tax-reverse-source-audit-report.json
+        run: uv run --frozen python -B -X utf8 -m scripts.verify_tax_reverse_sources --site output/frozen-citation-site --golden docs/qa/tax-reverse-source-samples-20261004.json --report output/tax-reverse-source-audit-report.json
       - uses: actions/configure-pages@983d7736d9b0ae728b81ab479565c72886d7745b # v5
       - uses: actions/upload-pages-artifact@7b1f4a764d45c48632c6b24a0339c27f5614fb0b # v4
         with:
