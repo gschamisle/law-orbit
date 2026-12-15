@@ -33,6 +33,16 @@ class LaborTests(unittest.TestCase):
         self.assertTrue(selected('labor',EQUALITY,'고용노동부,성평등가족부','eflaw'))
         self.assertFalse(selected('labor','근로기준법','성평등가족부','eflaw'))
 
+    def test_renamed_inspector_rule_is_discoverable_and_required(self):
+        from core.mofe_profiles import tags
+        name='노동감독관 집무규정'
+        self.assertIn(name,PROFILE['rule_queries'])
+        self.assertIn(name,PROFILE['required_rules'])
+        self.assertNotIn('근로감독관집무규정',PROFILE['required_rules'])
+        self.assertTrue(selected('labor',name,'고용노동부','admrul'))
+        self.assertFalse(selected('labor',name,'법무부','admrul'))
+        self.assertIn('remedy',tags('labor',name,''))
+
     def test_missing_required_laws_fail(self):
         def empty(endpoint,params):
             tag='LawSearch' if params['target']=='eflaw' else 'AdmRulSearch'
