@@ -26,7 +26,7 @@ PDF_SUFFIXES = frozenset({".pdf"})
 SUPPORTED = PLAIN_SUFFIXES | HWP_SUFFIXES | PDF_SUFFIXES
 
 _CACHE_SUFFIX = ".kordoc.md"
-_KORDOC_VERSION = "4.19.0"
+_KORDOC_VERSION = "4.25.88"
 _KORDOC_DIR = Path(__file__).resolve().parents[1] / "tools/document-converter/node_modules/kordoc"
 _PDF_TIMEOUT = 180
 
