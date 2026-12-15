@@ -73,10 +73,17 @@ class UploadSecurityTests(unittest.TestCase):
             self.assertEqual(cache.read_text(), 'prior result')
             self.assertEqual(list(pdf.parent.glob('.pdf-convert-*')), [])
 
+    def test_converter_version_matches_install_and_lock(self):
+        folder = Path(__file__).resolve().parents[1] / 'tools/document-converter'
+        package = json.loads((folder / 'package.json').read_text(encoding='utf-8'))
+        lock = json.loads((folder / 'package-lock.json').read_text(encoding='utf-8'))
+        self.assertEqual(package['dependencies']['kordoc'], dt._KORDOC_VERSION)
+        self.assertEqual(lock['packages']['node_modules/kordoc']['version'], dt._KORDOC_VERSION)
+
     def test_converter_requires_exact_installed_version_and_real_node(self):
         with tempfile.TemporaryDirectory() as folder:
             root=Path(folder); (root/'dist').mkdir(); (root/'dist/cli.js').write_text('')
-            (root/'package.json').write_text(json.dumps({'version':'4.19.0'}))
+            (root/'package.json').write_text(json.dumps({'version':dt._KORDOC_VERSION}))
             with patch.object(dt, '_KORDOC_DIR', root), patch.object(dt.shutil, 'which', return_value=sys.executable):
                 self.assertEqual(len(dt._converter_command()), 2)
                 (root/'package.json').write_text(json.dumps({'version':'9.0.0'}))

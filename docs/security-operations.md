@@ -62,9 +62,9 @@ Pillow의 상한만 강제로 무시하지 않았다. [Streamlit 1.66.1 공식 �
 
 Streamlit의 테스트 경로 해석 변경에 맞춰 `AppTest.from_file`을 호출 파일 기준 절대경로로 바꿨다. 기존 검사 기대값·선택 상태·건너뛰기 조건은 바꾸지 않았다. 공개 자료와 브라우저 소스는 그대로 유지하며 갱신한 빌드 환경으로 다시 검증·배포한다.
 
-### 남아 있는 Zod 경고
+### 10월 점검 당시 보류한 Zod 경고
 
-**[GHSA-mrhx-c7xc-m3w5](https://github.com/advisories/GHSA-mrhx-c7xc-m3w5)는 미해결 상태로 남긴다.** Kordoc 4.19.0의 Zod 3.25.76 간접 의존성이다. npm은 Zod와 영향을 받는 Kordoc을 합쳐 높은 등급 노드 2개로 표시하지만, 서로 다른 권고는 1개다. 경고를 무시·기각하거나 해결 완료로 표시하지 않았다.
+**[GHSA-mrhx-c7xc-m3w5](https://github.com/advisories/GHSA-mrhx-c7xc-m3w5)는 당시 미해결 상태로 남겼다.** Kordoc 4.19.0의 Zod 3.25.76 간접 의존성이다. npm은 Zod와 영향을 받는 Kordoc을 합쳐 높은 등급 노드 2개로 표시하지만, 서로 다른 권고는 1개다. 경고를 무시·기각하거나 해결 완료로 표시하지 않았다.
 
 - 확인 시점의 [최신 Kordoc 4.24.7](https://registry.npmjs.org/kordoc/4.24.7)도 Zod 3을 요구한다. [Zod 4의 단일 인자 `z.record` 제거](https://zod.dev/v4/changelog)는 Kordoc의 HWPX 서식 프로필과 호환되지 않는다.
 - Zod 4 패키지의 v3 호환 경로에도 해당 배열 검증 수정이 적용되지 않아, 버전 번호만 올리는 대체는 사용하지 않았다.
@@ -73,9 +73,21 @@ Streamlit의 테스트 경로 해석 변경에 맞춰 `AppTest.from_file`을 호
 
 Kordoc이 호환되는 수정 버전을 제공하면 프로필 검증과 실제 PDF 변환을 다시 확인한 뒤 갱신한다. Dependabot의 주간 점검과 경고는 유지한다. 이번에는 지원되는 버전으로 고칠 수 있는 57건에 해당하는 의존성을 갱신·제거했다.
 
-### 검증 및 적용
+### 10월 검증 및 적용
 
 실제 PDF CLI 변환·숫자와 날짜 보존·캐시 재사용, HWPX 프로필의 정상 입력 및 잘못된 입력 거절을 확인했다. 별도의 합성 PDF로 pypdf·pdfplumber 추출/잘라보기/렌더링, Pillow RGB/RGBA 처리, Streamlit 이미지 표시, Requests의 기본 TLS 검증도 확인했다. 요약은 [검증 기록](qa/security-dependencies-20261026.json)에 남긴다.
+
+## 2026-12-15 문서 처리 의존성 갱신
+
+기본 브랜치의 Dependabot 경고 18건 중 7건은 pypdf, 11건은 로컬 변환기 의존성에 해당한다. 공개 정적 사이트에는 이 패키지가 포함되지 않는다.
+
+- pypdf를 6.21.4로 올렸다.
+- Kordoc 4.25.88이 Zod 4를 지원해 10월에 보류한 경고도 함께 처리했다. 설치 버전과 실행 시 검사하는 버전이 일치하는지 자동 테스트한다.
+- npm 잠금 파일에는 Zod 4.6.7, cross-spawn 7.1.2, Hono 4.13.27, @hono/node-server 2.1.12를 기록했다.
+
+갱신 직후 `uv audit --locked`와 `npm audit --prefix tools/document-converter`에서 알려진 취약점이 검출되지 않았다. 한글 경로의 합성 PDF에서 날짜와 숫자를 추출하고 캐시 재사용을 확인했다. Kordoc의 표 서식 프로필에서 정상 입력을 받아들이고 잘못된 테두리 설정을 거부하는 것도 확인했다.
+
+### 로컬 설치
 
 각 실행 폴더에서 최신 코드를 받은 뒤 아래 명령으로 설치하고 앱을 다시 시작한다. 다른 체크아웃이나 별도 TaxDrafting-Lab 환경에 자동 전파되는 변경은 아니다.
 
